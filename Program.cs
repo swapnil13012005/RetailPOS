@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using RetailPOS.Data;
 
@@ -7,32 +6,39 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 
-builder.Services.AddDbContext<ApplicationDbContext>(options=>
-options.UseSqlServer(
-    builder.Configuration.GetConnectionString("DefaultConnection")
-));
+// Business database
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("RetailPOSConnection")
+    ));
 
-builder.Services.AddDbContext<AuthDbContext>(options=>
-options.UseSqlServer(
-    builder.Configuration.GetConnectionString("DefaultConnection")
-));
-
-
+// Authentication database
+builder.Services.AddDbContext<AuthDbContext>(options =>
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("RetailPOSAuthConnection")
+    ));
 
 var app = builder.Build();
 
-app.MapGet("/db-check", async (ApplicationDbContext db) =>
+// Temporary endpoint to test both database connections.
+app.MapGet("/db-check", async (
+    ApplicationDbContext db,
+    AuthDbContext authDb) =>
 {
     try
     {
-        bool connected = await db.Database.CanConnectAsync();
+        bool businessConnected = await db.Database.CanConnectAsync();
+        bool authConnected = await authDb.Database.CanConnectAsync();
 
-        if (connected)
+        return Results.Ok(new
         {
-            return Results.Ok("Database connected successfully!");
-        }
-
-        return Results.Problem("Unable to connect to database.");
+            BusinessDatabase = businessConnected
+                ? "Connected"
+                : "Not connected",
+            AuthenticationDatabase = authConnected
+                ? "Connected"
+                : "Not connected"
+        });
     }
     catch (Exception ex)
     {
@@ -44,7 +50,6 @@ app.MapGet("/db-check", async (ApplicationDbContext db) =>
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
@@ -59,6 +64,5 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
-
 
 app.Run();
