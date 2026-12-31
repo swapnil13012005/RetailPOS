@@ -25,6 +25,67 @@ builder.Services.AddDbContext<AuthDbContext>(options =>
 
 var app = builder.Build();
 
+// Seed the first Admin user
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+
+    var userManager = services.GetRequiredService<UserManager<IdentityUser>>();
+    var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
+    var configuration = services.GetRequiredService<IConfiguration>();
+
+    var userName = configuration["AdminSeed:UserName"];
+    var email = configuration["AdminSeed:Email"];
+    var password = configuration["AdminSeed:Password"];
+
+    if (string.IsNullOrWhiteSpace(userName) ||
+        string.IsNullOrWhiteSpace(email) ||
+        string.IsNullOrWhiteSpace(password))
+    {
+        throw new Exception("Admin seed credentials are missing.");
+    }
+
+    var adminRoleExists = await roleManager.RoleExistsAsync("Admin");
+
+    if (!adminRoleExists)
+    {
+        throw new Exception("Admin role does not exist. Apply the AuthDbContext migration first.");
+    }
+
+    var admin = await userManager.FindByNameAsync(userName);
+
+    if (admin == null)
+    {
+        admin = new IdentityUser
+        {
+            UserName = userName,
+            Email = email,
+            EmailConfirmed = true
+        };
+
+        var result = await userManager.CreateAsync(admin, password);
+
+        if (!result.Succeeded)
+        {
+            throw new Exception(
+                string.Join(", ", result.Errors.Select(e => e.Description))
+            );
+        }
+    }
+
+    if (!await userManager.IsInRoleAsync(admin, "Admin"))
+    {
+        var result = await userManager.AddToRoleAsync(admin, "Admin");
+
+        if (!result.Succeeded)
+        {
+            throw new Exception(
+                string.Join(", ", result.Errors.Select(e => e.Description))
+            );
+        }
+    }
+}
+
 // Temporary endpoint to test both database connections.
 app.MapGet("/db-check", async (
     ApplicationDbContext db,
